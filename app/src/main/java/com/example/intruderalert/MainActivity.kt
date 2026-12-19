@@ -47,12 +47,13 @@ import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
-    private val cBg = Color.parseColor("#0F172A")
-    private val cCard = Color.parseColor("#1E293B")
-    private val cMuted = Color.parseColor("#94A3B8")
+    private val cBg = Color.parseColor("#070B08")
+    private val cCard = Color.parseColor("#101A14")
+    private val cMuted = Color.parseColor("#A9B8AE")
     private val cGreen = Color.parseColor("#22C55E")
     private val cRed = Color.parseColor("#EF4444")
-    private val cBlue = Color.parseColor("#3B82F6")
+    private val cAccent = Color.parseColor("#1E8E5A")
+    private val cGold = Color.parseColor("#D4AF37")
 
     private lateinit var banner: TextView
     private lateinit var permStatus: TextView
@@ -88,7 +89,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = bg(cCard)
+        background = bg(cCard).apply { setStroke(dp(1), Color.parseColor("#1F4D33")) }
         setPadding(dp(16), dp(16), dp(16), dp(16))
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -121,7 +122,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20), dp(48), dp(20), dp(32))
         }
 
-        root.addView(text("Intruder Alert", 30f, bold = true))
+        root.addView(text("Intruder Alert", 30f, cGold, true))
         root.addView(text("Photo + loud alarm on every wrong unlock attempt", 14f, cMuted))
 
         banner = text("", 16f, bold = true).apply {
@@ -135,18 +136,18 @@ class MainActivity : AppCompatActivity() {
 
         // Setup card
         val setup = card()
-        setup.addView(text("Setup", 18f, bold = true))
+        setup.addView(text("Setup", 18f, cGold, true))
         permStatus = text("", 14f, bold = true)
         adminStatus = text("", 14f, bold = true)
         setup.addView(row("Camera & notifications", permStatus).apply { setPadding(0, dp(12), 0, 0) })
-        permBtn = button("Grant permissions", cBlue) {
+        permBtn = button("Grant permissions", cAccent) {
             val perms = mutableListOf(Manifest.permission.CAMERA)
             if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
             permLauncher.launch(perms.toTypedArray())
         }
         setup.addView(permBtn)
         setup.addView(row("Device admin", adminStatus).apply { setPadding(0, dp(16), 0, 0) })
-        adminBtn = button("Enable device admin", cBlue) {
+        adminBtn = button("Enable device admin", cAccent) {
             startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                 putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, AdminReceiver::class.java))
                 putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Needed to detect wrong unlock attempts.")
@@ -157,13 +158,13 @@ class MainActivity : AppCompatActivity() {
 
         // Alarm sound card
         val sound = card()
-        sound.addView(text("Alarm sound", 18f, bold = true))
+        sound.addView(text("Alarm sound", 18f, cGold, true))
         soundName = text("", 14f, cMuted).apply { setPadding(0, dp(8), 0, 0) }
         sound.addView(soundName)
-        sound.addView(button("Choose audio from phone", cBlue) {
+        sound.addView(button("Choose audio from phone", cAccent) {
             pickAudio.launch(arrayOf("audio/*"))
         })
-        sound.addView(button("Use default siren", Color.parseColor("#475569")) {
+        sound.addView(button("Use default siren", Color.parseColor("#2B3A32")) {
             File(filesDir, IntruderService.CUSTOM_FILE).delete()
             prefs.edit().remove("sound_name").apply()
             refresh()
@@ -172,7 +173,7 @@ class MainActivity : AppCompatActivity() {
 
         // Test card
         val test = card()
-        test.addView(text("Test", 18f, bold = true))
+        test.addView(text("Test", 18f, cGold, true))
         test.addView(button("Test alarm + photo", cGreen) {
             ContextCompat.startForegroundService(this, Intent(this, IntruderService::class.java))
         })
@@ -183,7 +184,7 @@ class MainActivity : AppCompatActivity() {
 
         // Photos card
         val gallery = card()
-        gallery.addView(text("Captured intruder photos", 18f, bold = true))
+        gallery.addView(text("Captured intruder photos", 18f, cGold, true))
         photos = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         gallery.addView(photos)
         root.addView(gallery)
@@ -215,7 +216,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(ShieldView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         })
-        val hello = text("Hello, Master!", 34f, bold = true).apply { gravity = Gravity.CENTER; alpha = 0f }
+        val hello = text("Hello, Master!", 34f, cGold, true).apply { gravity = Gravity.CENTER; alpha = 0f }
         val sub = text("Welcome to the security system", 17f, cMuted).apply {
             gravity = Gravity.CENTER; alpha = 0f; setPadding(0, dp(8), 0, 0)
         }
@@ -314,7 +315,7 @@ class MainActivity : AppCompatActivity() {
 
         val ok = p && a
         banner.text = if (ok) "PROTECTION ACTIVE" else "SETUP NEEDED"
-        banner.background = bg(if (ok) Color.parseColor("#14532D") else Color.parseColor("#7F1D1D"))
+        banner.background = bg(if (ok) Color.parseColor("#0B3D24") else Color.parseColor("#7F1D1D"))
         banner.setTextColor(if (ok) cGreen else Color.parseColor("#FCA5A5"))
 
         val hasCustom = File(filesDir, IntruderService.CUSTOM_FILE).exists()
@@ -359,7 +360,7 @@ class MainActivity : AppCompatActivity() {
             photos.addView(item)
         }
 
-        photos.addView(button("Delete all photos", Color.parseColor("#475569")) {
+        photos.addView(button("Delete all photos", Color.parseColor("#2B3A32")) {
             getExternalFilesDir("intruders")?.listFiles()?.forEach { it.delete() }
             refresh()
         })
@@ -381,12 +382,13 @@ class ShieldView(context: Context) : View(context) {
         style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
     }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val smokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(26, 34, 197, 94) }
+    private val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4AF37") }
     private val lockStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.WHITE
+        style = Paint.Style.STROKE; color = Color.parseColor("#D4AF37")
         strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
-    private val keyhole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1E3A8A") }
+    private val keyhole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B3D24") }
     private val path = Path()
     private val pt = FloatArray(3)
     private var ry = 0.0
@@ -405,7 +407,7 @@ class ShieldView(context: Context) : View(context) {
         edgePaint.strokeWidth = unit * 0.045f
         lockStroke.strokeWidth = unit * 0.07f
         glowPaint.shader = RadialGradient(
-            w / 2f, h / 2f, unit * 1.8f, 0x663B82F6, 0x00000000, Shader.TileMode.CLAMP
+            w / 2f, h / 2f, unit * 1.8f, 0x6622C55E, 0x00000000, Shader.TileMode.CLAMP
         )
     }
 
@@ -461,9 +463,17 @@ class ShieldView(context: Context) : View(context) {
 
         canvas.drawCircle(width / 2f, height / 2f, unit * 1.8f, glowPaint)
 
+        // drifting green smoke behind the shield
+        for (n in 0 until 7) {
+            val cx = width / 2f + (sin(t * 0.4 + n * 1.7) * unit * 1.2).toFloat()
+            val cy = height / 2f + (cos(t * 0.3 + n * 2.1) * unit * 0.9).toFloat()
+            val r = unit * (0.7f + 0.2f * sin(t * 0.7 + n).toFloat())
+            canvas.drawCircle(cx, cy, r, smokePaint)
+        }
+
         val order = (0 until layers).sortedByDescending { layerDepth(it) } // far to near
-        val bright = Color.parseColor("#60A5FA")
-        val dark = Color.parseColor("#1E3A8A")
+        val bright = Color.parseColor("#3DDC84")
+        val dark = Color.parseColor("#0B3D24")
 
         for (i in order) {
             path.reset()
