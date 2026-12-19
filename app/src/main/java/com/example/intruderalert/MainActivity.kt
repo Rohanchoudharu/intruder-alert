@@ -1,177 +1,229 @@
 package com.example.intruderalert
 
-import android.app.*
-import android.content.Context
+import android.Manifest
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.ServiceInfo
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.media.*
-import android.os.Handler
-import android.os.Looper
-import androidx.camera.core.*
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.core.app.NotificationCompat
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.LifecycleService
 import java.io.File
-import kotlin.math.PI
-import kotlin.math.min
-import kotlin.math.sin
-import kotlin.math.tanh
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class IntruderService : LifecycleService() {
+class MainActivity : AppCompatActivity() {
 
-    private var sirenThread: Thread? = null
-    @Volatile private var sirenRunning = false
-    private val handler = Handler(Looper.getMainLooper())
+    private val cBg = Color.parseColor("#0F172A")
+    private val cCard = Color.parseColor("#1E293B")
+    private val cMuted = Color.parseColor("#94A3B8")
+    private val cGreen = Color.parseColor("#22C55E")
+    private val cRed = Color.parseColor("#EF4444")
+    private val cBlue = Color.parseColor("#3B82F6")
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        super.onStartCommand(intent, flags, startId)
+    private lateinit var banner: TextView
+    private lateinit var permStatus: TextView
+    private lateinit var permBtn: Button
+    private lateinit var adminStatus: TextView
+    private lateinit var adminBtn: Button
+    private lateinit var photos: LinearLayout
 
-        if (intent?.action == ACTION_STOP) {
-            stopAlarm(); stopSelf(); return START_NOT_STICKY
+    private val permLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun bg(color: Int, radius: Int = 16) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun text(t: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
+        TextView(this).apply {
+            text = t; textSize = size; setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
-        createChannel()
-        startForeground(
-            NOTIF_ID, buildNotification("Wrong password entered!", null),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-        )
-        startAlarm()
-        handler.postDelayed({ capturePhoto() }, 600)
-        handler.postDelayed({ stopAlarm(); stopSelf() }, AUTO_STOP_MS)
-        return START_NOT_STICKY
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = bg(cCard)
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(16) }
     }
 
-    private fun capturePhoto() {
-        val providerFuture = ProcessCameraProvider.getInstance(this)
-        providerFuture.addListener({
-            val provider = providerFuture.get()
-            val capture = ImageCapture.Builder().build()
-            provider.unbindAll()
-            provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, capture)
-
-            val dir = getExternalFilesDir("intruders")!!.apply { mkdirs() }
-            val file = File(dir, "intruder_${System.currentTimeMillis()}.jpg")
-
-            capture.takePicture(
-                ImageCapture.OutputFileOptions.Builder(file).build(),
-                ContextCompat.getMainExecutor(this),
-                object : ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(r: ImageCapture.OutputFileResults) {
-                        provider.unbindAll()
-                        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                        val bmp = BitmapFactory.decodeFile(file.path, opts)
-                        getSystemService(NotificationManager::class.java)
-                            .notify(NOTIF_ID, buildNotification("Photo of intruder captured", bmp))
-                    }
-                    override fun onError(e: ImageCaptureException) { provider.unbindAll() }
-                }
-            )
-        }, ContextCompat.getMainExecutor(this))
+    private fun button(label: String, color: Int, onClick: () -> Unit) = Button(this).apply {
+        text = label; isAllCaps = false; textSize = 15f
+        setTextColor(Color.WHITE); background = bg(color, 12)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(10) }
+        setOnClickListener { onClick() }
     }
 
-    /**
-     * Generated siren: pitch sweeps between LOW_HZ and HIGH_HZ every SWEEP_SECONDS,
-     * and volume rises from START_VOLUME to full over RAMP_SECONDS.
-     */
-    private fun startAlarm() {
-        val am = getSystemService(AudioManager::class.java)
-        am.setStreamVolume(
-            AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0
-        )
-        sirenRunning = true
-        sirenThread = Thread {
-            val sampleRate = 22050
-            val minBuf = AudioTrack.getMinBufferSize(
-                sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
-                )
-                .setBufferSizeInBytes(maxOf(minBuf, 4096))
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-            track.play()
+    private fun row(label: String, status: TextView): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(text(label, 16f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        addView(status)
+    }
 
-            val chunk = ShortArray(1024)
-            var phase = 0.0
-            var t = 0.0
-            val startMs = System.currentTimeMillis()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
 
-            while (sirenRunning) {
-                val elapsed = (System.currentTimeMillis() - startMs) / 1000.0
-                val vol = START_VOLUME + (1f - START_VOLUME) * min(elapsed / RAMP_SECONDS, 1.0).toFloat()
-                track.setVolume(vol)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(48), dp(20), dp(32))
+        }
 
-                for (i in chunk.indices) {
-                    val sweep = 0.5 + 0.5 * sin(2 * PI * t / SWEEP_SECONDS - PI / 2) // 0..1
-                    val freq = LOW_HZ + (HIGH_HZ - LOW_HZ) * sweep
-                    phase += 2 * PI * freq / sampleRate
-                    if (phase > 2 * PI) phase -= 2 * PI
-                    val sample = tanh(2.5 * sin(phase)) // slightly harsh tone, carries further
-                    chunk[i] = (sample * 0.9 * Short.MAX_VALUE).toInt().toShort()
-                    t += 1.0 / sampleRate
-                }
-                track.write(chunk, 0, chunk.size)
+        root.addView(text("Intruder Alert", 30f, bold = true))
+        root.addView(text("Photo + loud alarm on every wrong unlock attempt", 14f, cMuted))
+
+        banner = text("", 16f, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(20) }
+        }
+        root.addView(banner)
+
+        // Setup card
+        val setup = card()
+        setup.addView(text("Setup", 18f, bold = true))
+        permStatus = text("", 14f, bold = true)
+        adminStatus = text("", 14f, bold = true)
+        setup.addView(row("Camera & notifications", permStatus).apply { setPadding(0, dp(12), 0, 0) })
+        permBtn = button("Grant permissions", cBlue) {
+            val perms = mutableListOf(Manifest.permission.CAMERA)
+            if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            permLauncher.launch(perms.toTypedArray())
+        }
+        setup.addView(permBtn)
+        setup.addView(row("Device admin", adminStatus).apply { setPadding(0, dp(16), 0, 0) })
+        adminBtn = button("Enable device admin", cBlue) {
+            startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, AdminReceiver::class.java))
+                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Needed to detect wrong unlock attempts.")
+            })
+        }
+        setup.addView(adminBtn)
+        root.addView(setup)
+
+        // Test card
+        val test = card()
+        test.addView(text("Test", 18f, bold = true))
+        test.addView(button("Test alarm + photo", cGreen) {
+            ContextCompat.startForegroundService(this, Intent(this, IntruderService::class.java))
+        })
+        test.addView(button("Stop alarm", cRed) {
+            startService(Intent(this, IntruderService::class.java).setAction(IntruderService.ACTION_STOP))
+        })
+        root.addView(test)
+
+        // Photos card
+        val gallery = card()
+        gallery.addView(text("Captured intruder photos", 18f, bold = true))
+        photos = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        gallery.addView(photos)
+        root.addView(gallery)
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(cBg)
+            isFillViewport = true
+            addView(root)
+        })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    private fun permsGranted(): Boolean {
+        val cam = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val notif = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        return cam && notif
+    }
+
+    private fun adminActive(): Boolean {
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        return dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))
+    }
+
+    private fun refresh() {
+        val p = permsGranted()
+        val a = adminActive()
+
+        permStatus.text = if (p) "Done" else "Needed"
+        permStatus.setTextColor(if (p) cGreen else cRed)
+        permBtn.visibility = if (p) android.view.View.GONE else android.view.View.VISIBLE
+
+        adminStatus.text = if (a) "Done" else "Needed"
+        adminStatus.setTextColor(if (a) cGreen else cRed)
+        adminBtn.visibility = if (a) android.view.View.GONE else android.view.View.VISIBLE
+
+        val ok = p && a
+        banner.text = if (ok) "PROTECTION ACTIVE" else "SETUP NEEDED"
+        banner.background = bg(if (ok) Color.parseColor("#14532D") else Color.parseColor("#7F1D1D"))
+        banner.setTextColor(if (ok) cGreen else Color.parseColor("#FCA5A5"))
+
+        showPhotos()
+    }
+
+    private fun showPhotos() {
+        photos.removeAllViews()
+        val files = getExternalFilesDir("intruders")
+            ?.listFiles { f -> f.extension == "jpg" }
+            ?.sortedByDescending { it.lastModified() }
+            ?.take(10) ?: emptyList<File>()
+
+        if (files.isEmpty()) {
+            photos.addView(text("No photos yet. They appear here after a wrong password.", 14f, cMuted)
+                .apply { setPadding(0, dp(12), 0, 0) })
+            return
+        }
+
+        val fmt = SimpleDateFormat("d MMM yyyy, HH:mm:ss", Locale.getDefault())
+        for (f in files) {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+            val bmp = BitmapFactory.decodeFile(f.path, opts) ?: continue
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, 0)
             }
-            track.stop()
-            track.release()
-        }.also { it.start() }
-    }
+            item.addView(ImageView(this).apply {
+                setImageBitmap(bmp)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            })
+            item.addView(text(fmt.format(Date(f.lastModified())), 14f).apply {
+                setPadding(dp(14), 0, 0, 0)
+            })
+            photos.addView(item)
+        }
 
-    private fun stopAlarm() {
-        sirenRunning = false
-        sirenThread = null
-    }
-
-    private fun buildNotification(text: String, photo: android.graphics.Bitmap?): Notification {
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, IntruderService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Security alert")
-            .setContentText(text)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(android.R.drawable.ic_media_pause, "Stop alarm", stop)
-            .apply { photo?.let { setLargeIcon(it); setStyle(NotificationCompat.BigPictureStyle().bigPicture(it)) } }
-            .build()
-    }
-
-    private fun createChannel() {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Intruder alerts", NotificationManager.IMPORTANCE_HIGH)
-        )
-    }
-
-    override fun onDestroy() {
-        stopAlarm(); handler.removeCallbacksAndMessages(null); super.onDestroy()
-    }
-
-    companion object {
-        const val ACTION_STOP = "com.example.intruderalert.STOP"
-        private const val CHANNEL = "intruder"
-        private const val NOTIF_ID = 42
-
-        // Siren settings you can tweak
-        private const val LOW_HZ = 700.0        // lowest pitch of the wail
-        private const val HIGH_HZ = 1600.0      // highest pitch of the wail
-        private const val SWEEP_SECONDS = 1.6   // time for one up-and-down wail
-        private const val START_VOLUME = 0.08f  // starting loudness (0 to 1)
-        private const val RAMP_SECONDS = 20.0   // time to reach full volume
-        private const val AUTO_STOP_MS = 90_000L // siren stops by itself after 90 s
+        photos.addView(button("Delete all photos", Color.parseColor("#475569")) {
+            getExternalFilesDir("intruders")?.listFiles()?.forEach { it.delete() }
+            refresh()
+        })
     }
 }
