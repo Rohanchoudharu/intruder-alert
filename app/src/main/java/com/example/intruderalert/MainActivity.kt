@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.text.InputType
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -26,6 +27,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -59,6 +61,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adminBtn: Button
     private lateinit var photos: LinearLayout
     private lateinit var soundName: TextView
+    private lateinit var emailUser: EditText
+    private lateinit var emailPass: EditText
+    private lateinit var emailTo: EditText
+    private lateinit var emailStatus: TextView
+    private lateinit var locStatus: TextView
+    private lateinit var locBtn: Button
+    private lateinit var locBgBtn: Button
 
     private var homeView: FrameLayout? = null
     private var homeWeb: WebView? = null
@@ -68,6 +77,12 @@ class MainActivity : AppCompatActivity() {
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
+
+    private val locLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
+
+    private val bgLocLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
 
     private val pickAudio =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -113,6 +128,23 @@ class MainActivity : AppCompatActivity() {
         addView(status)
     }
 
+    private fun field(hintText: String, value: String, password: Boolean = false) = EditText(this).apply {
+        setHint(hintText)
+        setText(value)
+        setTextColor(Color.WHITE)
+        setHintTextColor(cMuted)
+        textSize = 15f
+        background = bg(Color.parseColor("#0B120E"), 10).apply { setStroke(dp(1), Color.parseColor("#1F4D33")) }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        inputType = if (password)
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        else
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -155,6 +187,33 @@ class MainActivity : AppCompatActivity() {
         }
         setup.addView(adminBtn)
         root.addView(setup)
+
+        // Email + location alert card
+        val mail = card()
+        mail.addView(text("Email alert with location", 18f, cGold, true))
+        mail.addView(text(
+            "On every wrong password the phone emails its location and the intruder's photo. " +
+            "Use a Gmail App Password, not your normal password.", 13f, cMuted
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        emailUser = field("Sender Gmail address", prefs.getString("email_user", "") ?: "")
+        emailPass = field("Gmail App Password (16 letters)", prefs.getString("email_pass", "") ?: "", true)
+        emailTo = field("Send alerts to (email)", prefs.getString("email_to", "") ?: "")
+        mail.addView(emailUser); mail.addView(emailPass); mail.addView(emailTo)
+        mail.addView(button("Save email settings", cAccent) { saveEmail() })
+        mail.addView(button("Send test email", Color.parseColor("#2B3A32")) { sendTestEmail() })
+        emailStatus = text("", 13f, cMuted).apply { setPadding(0, dp(10), 0, 0) }
+        mail.addView(emailStatus)
+        locStatus = text("", 14f, bold = true)
+        mail.addView(row("Location permission", locStatus).apply { setPadding(0, dp(14), 0, 0) })
+        locBtn = button("Allow location", cAccent) {
+            locLauncher.launch(arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+        locBgBtn = button("Allow location all the time", cAccent) {
+            bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
+        mail.addView(locBtn); mail.addView(locBgBtn)
+        root.addView(mail)
 
         // Alarm sound card
         val sound = card()
@@ -219,6 +278,7 @@ class MainActivity : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
+            settings.blockNetworkLoads = true // page is fully offline
             webViewClient = object : WebViewClient() {
                 override fun onReceivedError(
                     view: WebView?, request: WebResourceRequest?, error: WebResourceError?
@@ -259,6 +319,7 @@ class MainActivity : AppCompatActivity() {
         }
         homeWeb = web
         homeView = overlay
+        supportActionBar?.hide()
         screen.addView(overlay, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
@@ -275,6 +336,7 @@ class MainActivity : AppCompatActivity() {
         val w = homeWeb
         homeView = null
         homeWeb = null
+        supportActionBar?.show()
         tts?.stop()
         v.animate().alpha(0f).setDuration(400).withEndAction {
             (v.parent as? ViewGroup)?.removeView(v)
@@ -326,6 +388,46 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun permGranted(perm: String) =
+        ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+
+    private fun saveEmail() {
+        val user = emailUser.text.toString().trim()
+        val pass = emailPass.text.toString().replace(" ", "").trim()
+        var to = emailTo.text.toString().trim()
+        if (to.isEmpty()) to = user
+        prefs.edit()
+            .putString("email_user", user)
+            .putString("email_pass", pass)
+            .putString("email_to", to)
+            .apply()
+        emailTo.setText(to)
+        Toast.makeText(this, "Email settings saved", Toast.LENGTH_SHORT).show()
+        refresh()
+    }
+
+    private fun sendTestEmail() {
+        saveEmail()
+        val user = prefs.getString("email_user", "") ?: ""
+        val pass = prefs.getString("email_pass", "") ?: ""
+        val to = prefs.getString("email_to", "") ?: ""
+        if (user.isBlank() || pass.isBlank() || to.isBlank()) {
+            Toast.makeText(this, "Fill in the Gmail address and App Password first", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Sending test email...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = try {
+                GmailSender.send(user, pass, to, "Intruder Alert test email",
+                    "This is a test message from your Intruder Alert app. Email alerts are working.", null)
+                "Test email sent. Check your inbox."
+            } catch (e: Exception) {
+                "Failed: " + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread { Toast.makeText(this, result, Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
     private fun permsGranted(): Boolean {
         val cam = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val notif = Build.VERSION.SDK_INT < 33 ||
@@ -360,6 +462,22 @@ class MainActivity : AppCompatActivity() {
             "Current: " + (prefs.getString("sound_name", null) ?: "Custom sound")
         else
             "Current: Siren (default, gets louder)"
+
+        val fine = permGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val always = Build.VERSION.SDK_INT < 29 || permGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        locStatus.text = when {
+            !fine -> "Needed"
+            !always -> "Only while app is open"
+            else -> "All the time"
+        }
+        locStatus.setTextColor(when {
+            !fine -> cRed
+            !always -> cGold
+            else -> cGreen
+        })
+        locBtn.visibility = if (!fine) View.VISIBLE else View.GONE
+        locBgBtn.visibility = if (fine && !always) View.VISIBLE else View.GONE
+        emailStatus.text = "Last email: " + (prefs.getString("email_status", null) ?: "none yet")
 
         showPhotos()
     }
