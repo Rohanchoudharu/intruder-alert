@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome Master — Security System 3D Experience</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Cinzel & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #030504;
+            font-family: 'Inter', sans-serif;
+            color: #e2e8e4;
+            -webkit-font-smoothing: antialiased;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        /* Subtle cinematic vignette + film grain overlay */
+        .vignette-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 45%, transparent 25%, rgba(2, 6, 4, 0.55) 70%, rgba(1, 3, 2, 0.96) 100%);
+        }
+        .scanline-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 3;
+            pointer-events: none;
+            opacity: 0.04;
+            background-image: repeating-linear-gradient(
+                0deg,
+                rgba(255, 255, 255, 0.08) 0px,
+                rgba(255, 255, 255, 0.08) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+        }
+        /* UI Layer */
+        .ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .ui-interactive {
+            pointer-events: auto;
+        }
+        /* Typography & Glows */
+        .title-cinematic {
+            font-family: 'Cinzel', serif;
+            letter-spacing: 0.28em;
+            text-shadow: 0 4px 30px rgba(0, 0, 0, 0.95);
+        }
+        .doom-glow {
+            color: #4ade80;
+            text-shadow:
+                0 0 12px rgba(74, 222, 128, 0.75),
+                0 0 32px rgba(22, 163, 74, 0.65),
+                0 0 64px rgba(21, 128, 61, 0.45);
+        }
+        .studios-badge {
+            letter-spacing: 0.22em;
+            background: linear-gradient(135deg, #991b1b 0%, #dc2626 50%, #7f1d1d 100%);
+            box-shadow: 0 0 20px rgba(220, 38, 38, 0.35);
+        }
+        /* Glass Control Panel */
+        .glass-panel {
+            background: rgba(6, 12, 9, 0.55);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(74, 222, 128, 0.16);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .control-btn {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .control-btn:hover {
+            border-color: rgba(74, 222, 128, 0.5);
+            background: rgba(22, 163, 74, 0.18);
+            color: #ffffff;
+        }
+        .control-btn.active {
+            background: rgba(22, 163, 74, 0.28);
+            border-color: rgba(74, 222, 128, 0.85);
+            color: #86efac;
+            box-shadow: 0 0 16px rgba(34, 197, 94, 0.35);
+        }
+        .surge-btn {
+            background: linear-gradient(135deg, rgba(20, 83, 45, 0.75) 0%, rgba(22, 163, 74, 0.55) 100%);
+            border: 1px solid rgba(74, 222, 128, 0.6);
+            box-shadow: 0 0 20px rgba(34, 197, 94, 0.25);
+        }
+        .surge-btn:hover {
+            background: linear-gradient(135deg, rgba(22, 101, 52, 0.9) 0%, rgba(34, 197, 94, 0.75) 100%);
+            box-shadow: 0 0 30px rgba(74, 222, 128, 0.55);
+            transform: translateY(-1px);
+        }
+        .surge-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+        /* Subtle pulsing status dot */
+        @keyframes emeraldPulse {
+            0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 8px #4ade80; }
+            50% { opacity: 0.45; transform: scale(0.85); box-shadow: 0 0 2px #4ade80; }
+        }
+        .pulse-dot {
+            animation: emeraldPulse 2.2s infinite ease-in-out;
+        }
+        /* Screen flash for Energy Surge */
+        #surge-flash {
+            position: fixed;
+            inset: 0;
+            z-index: 4;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 45%, rgba(74, 222, 128, 0.45) 0%, rgba(16, 185, 129, 0.12) 45%, transparent 75%);
+            opacity: 0;
+            transition: opacity 0.12s ease-out;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container" aria-label="Interactive 3D Doomsday Mask Scene"></div>
+
+    <!-- Atmospheric Overlays -->
+    <div class="vignette-overlay"></div>
+    <div class="scanline-overlay"></div>
+    <div id="surge-flash"></div>
+
+    <!-- Minimal Cinematic UI Overlay -->
+    <div class="ui-layer p-4 sm:p-6 md:p-8">
+        <!-- Top Bar: Emblem & Live Status -->
+        <header class="w-full flex items-center justify-between gap-4">
+            <div class="ui-interactive flex items-center gap-3">
+                <span class="studios-badge px-2.5 py-0.5 text-[10px] sm:text-xs font-bold uppercase text-white rounded-sm">
+                    STUDIOS
+                </span>
+                <span class="hidden sm:inline-block text-[10px] tracking-[0.26em] uppercase text-emerald-100/50">
+                    Latveria Protocol // 04
+                </span>
+            </div>
+
+            <!-- Live Status Toggle -->
+            <button id="status-toggle" class="ui-interactive glass-panel rounded-full px-3.5 py-1.5 flex items-center gap-2.5 text-[10px] sm:text-xs tracking-[0.18em] uppercase text-emerald-100/90 hover:border-emerald-400/50 transition">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                <span id="status-text">SECURITY SYSTEM ACTIVE</span>
+            </button>
+        </header>
+
+        <!-- Bottom Section: Title & Sleek Interactive Controls -->
+        <footer class="w-full flex flex-col items-center gap-4 sm:gap-5 pb-1 sm:pb-2">
+            <!-- Blockbuster Teaser Title -->
+            <div class="text-center select-none">
+                <h1 class="title-cinematic text-xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-slate-100 flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-5">
+                    <span class="opacity-90 font-light tracking-[0.32em] text-base sm:text-2xl md:text-3xl">WELCOME</span>
+                    <span class="doom-glow font-black tracking-[0.28em]">MASTER</span>
+                </h1>
+                <p id="sub-hint" class="mt-2 text-[9px] sm:text-[11px] tracking-[0.25em] uppercase text-emerald-200/60">
+                    In the security system &bull; Move cursor for parallax &bull; Drag to orbit mask
+                </p>
+            </div>
+
+            <!-- Interactive Control Dock -->
+            <div class="ui-interactive glass-panel rounded-2xl p-1.5 sm:p-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-full">
+                <!-- Lighting Mode Buttons -->
+                <div class="flex items-center gap-1 bg-black/40 rounded-xl p-1">
+                    <button data-mode="shadow" class="control-btn active px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[10px] sm:text-xs tracking-wider uppercase font-medium text-emerald-100/80">
+                        Shadow
+                    </button>
+                    <button data-mode="emerald" class="control-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[10px] sm:text-xs tracking-wider uppercase font-medium text-emerald-100/80">
+                        Emerald Overdrive
+                    </button>
+                    <button data-mode="steel" class="control-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[10px] sm:text-xs tracking-wider uppercase font-medium text-emerald-100/80">
+                        Rim Steel
+                    </button>
+                </div>
+
+                <!-- Parallax / Auto-Orbit Toggle -->
+                <button id="orbit-toggle" class="control-btn px-3 py-1.5 rounded-xl text-[10px] sm:text-xs tracking-wider uppercase font-medium text-emerald-100/80 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span id="orbit-label">Parallax: ON</span>
+                </button>
+
+                <!-- Energy Surge Trigger -->
+                <button id="surge-btn" class="surge-btn px-3.5 sm:px-4 py-1.5 rounded-xl text-[10px] sm:text-xs tracking-[0.16em] uppercase font-semibold text-white transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-emerald-300" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                    </svg>
+                    <span>Energy Surge</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        (function () {
+            // =========================================================================
+            // 1. PROCEDURAL TEXTURE GENERATORS (Zero External Image Dependencies)
+            // =========================================================================
+
+            /**
+             * Generates brushed & weathered forged steel PBR textures.
+             */
+            function createBrushedSteelTextures() {
+                const size = 512;
+                const colorCanvas = document.createElement('canvas');
+                const bumpCanvas = document.createElement('canvas');
+                const roughCanvas = document.createElement('canvas');
+                colorCanvas.width = bumpCanvas.width = roughCanvas.width = size;
+                colorCanvas.height = bumpCanvas.height = roughCanvas.height = size;
+
+                const ctx = colorCanvas.getContext('2d');
+                const bCtx = bumpCanvas.getContext('2d');
+                const rCtx = roughCanvas.getContext('2d');
+
+                ctx.fillStyle = '#4a514e';
+                ctx.fillRect(0, 0, size, size);
+                bCtx.fillStyle = '#808080';
+                bCtx.fillRect(0, 0, size, size);
+                rCtx.fillStyle = '#686868';
+                rCtx.fillRect(0, 0, size, size);
+
+                // Hammered pitting & dark oxidation patina
+                for (let i = 0; i < 900; i++) {
+                    const x = Math.random() * size;
+                    const y = Math.random() * size;
+                    const r = 4 + Math.random() * 28;
+                    const isDark = Math.random() > 0.4;
+                    ctx.fillStyle = isDark ? 'rgba(14, 18, 16, 0.14)' : 'rgba(155, 168, 162, 0.06)';
+                    ctx.beginPath();
+                    ctx.arc(x, y, r, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    bCtx.fillStyle = isDark ? 'rgba(40, 40, 40, 0.18)' : 'rgba(200, 200, 200, 0.12)';
+                    bCtx.beginPath();
+                    bCtx.arc(x, y, r * 0.7, 0, Math.PI * 2);
+                    bCtx.fill();
+
+                    rCtx.fillStyle = isDark ? 'rgba(190, 190, 190, 0.16)' : 'rgba(55, 55, 55, 0.14)';
+                    rCtx.beginPath();
+                    rCtx.arc(x, y, r, 0, Math.PI * 2);
+                    rCtx.fill();
+                }
+
+                // Brushed horizontal/diagonal hairlines
+                for (let i = 0; i < 3200; i++) {
+                    const x = Math.random() * size;
+                    const y = Math.random() * size;
+                    const len = 16 + Math.random() * 95;
+                    const alpha = 0.04 + Math.random() * 0.11;
+                    const bright = Math.random() > 0.45 ? 215 : 18;
+
+                    ctx.strokeStyle = `rgba(${bright}, ${bright + 4}, ${bright + 2}, ${alpha})`;
+                    ctx.lineWidth = Math.random() * 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x + len, y + (Math.random() - 0.5) * 18);
+                    ctx.stroke();
+
+                    bCtx.strokeStyle = `rgba(${bright}, ${bright}, ${bright}, ${alpha * 1.5})`;
+                    bCtx.lineWidth = Math.random() * 1.2;
+                    bCtx.beginPath();
+                    bCtx.moveTo(x, y);
+                    bCtx.lineTo(x + len, y + (Math.random() - 0.5) * 18);
+                    bCtx.stroke();
+                }
+
+                // Deep battle-worn scratches
+                for (let i = 0; i < 65; i++) {
+                    const x = Math.random() * size;
+                    const y = Math.random() * size;
+                    const len = 28 + Math.random() * 135;
+                    const angle = (Math.random() - 0.5) * Math.PI;
+                    const ex = x + Math.cos(angle) * len;
+                    const ey = y + Math.sin(angle) * len;
+
+                    ctx.strokeStyle = 'rgba(205, 215, 210, 0.28)';
+                    ctx.lineWidth = 0.7 + Math.random() * 1.3;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+
+                    bCtx.strokeStyle = 'rgba(15, 15, 15, 0.65)';
+                    bCtx.lineWidth = 1.2;
+                    bCtx.beginPath();
+                    bCtx.moveTo(x, y);
+                    bCtx.lineTo(ex, ey);
+                    bCtx.stroke();
+
+                    rCtx.strokeStyle = 'rgba(30, 30, 30, 0.6)';
+                    rCtx.lineWidth = 1.2;
+                    rCtx.beginPath();
+                    rCtx.moveTo(x, y);
+                    rCtx.lineTo(ex, ey);
+                    rCtx.stroke();
+                }
+
+                const map = new THREE.CanvasTexture(colorCanvas);
+                const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+                const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+                map.wrapS = map.wrapT = THREE.RepeatWrapping;
+                bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+                roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+                return { map, bumpMap, roughnessMap };
+            }
+
+            /**
+             * Generates woven emerald-green wool hood fabric textures.
+             */
+            function createHoodFabricTextures() {
+                const size = 256;
+                const colorCanvas = document.createElement('canvas');
+                const bumpCanvas = document.createElement('canvas');
+                colorCanvas.width = bumpCanvas.width = size;
+                colorCanvas.height = bumpCanvas.height = size;
+                const ctx = colorCanvas.getContext('2d');
+                const bCtx = bumpCanvas.getContext('2d');
+
+                ctx.fillStyle = '#0d2b1b';
+                ctx.fillRect(0, 0, size, size);
+                bCtx.fillStyle = '#707070';
+                bCtx.fillRect(0, 0, size, size);
+
+                // Heavy woven cloth crosshatch
+                for (let y = 0; y < size; y += 4) {
+                    for (let x = 0; x < size; x += 4) {
+                        const shade = ((x + y) % 8 === 0) ? 14 : -10;
+                        ctx.fillStyle = `rgb(${13 + shade}, ${43 + shade}, ${27 + Math.floor(shade * 0.6)})`;
+                        ctx.fillRect(x, y, 3, 3);
+                        bCtx.fillStyle = shade > 0 ? '#a8a8a8' : '#404040';
+                        bCtx.fillRect(x, y, 3, 3);
+                    }
+                }
+
+                const map = new THREE.CanvasTexture(colorCanvas);
+                const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+                map.wrapS = map.wrapT = THREE.RepeatWrapping;
+                bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+                map.repeat.set(4, 4);
+                bumpMap.repeat.set(4, 4);
+                return { map, bumpMap };
+            }
+
+            /**
+             * Generates a soft radial glow texture for particles and eye bloom.
+             */
+            function createGlowTexture(innerColor, outerColor) {
+                const size = 128;
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+                g.addColorStop(0, innerColor);
+                g.addColorStop(0.35, outerColor);
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(0, 0, size, size);
+                return new THREE.CanvasTexture(canvas);
+            }
+
+            /**
+             * Generates a realistic shadowed human eye texture with an intense emerald-green iris.
+             */
+            function createRealisticEyeTexture() {
+                const size = 256;
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                const cx = size / 2;
+                const cy = size / 2;
+
+                const scleraGrad = ctx.createRadialGradient(cx, cy, 18, cx, cy, size * 0.52);
+                scleraGrad.addColorStop(0, '#c2c8c4');
+                scleraGrad.addColorStop(0.55, '#686e6a');
+                scleraGrad.addColorStop(1, '#121513');
+                ctx.fillStyle = scleraGrad;
+                ctx.fillRect(0, 0, size, size);
+
+                for (let i = 0; i < 24; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    ctx.strokeStyle = 'rgba(80, 28, 28, 0.22)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(ang) * size * 0.5, cy + Math.sin(ang) * size * 0.5);
+                    ctx.quadraticCurveTo(
+                        cx + Math.cos(ang + 0.15) * size * 0.34,
+                        cy + Math.sin(ang - 0.15) * size * 0.34,
+                        cx + Math.cos(ang) * 48,
+                        cy + Math.sin(ang) * 48
+                    );
+                    ctx.stroke();
+                }
+
+                // Dark limbal ring
+                ctx.beginPath();
+                ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+                ctx.fillStyle = '#07140c';
+                ctx.fill();
+
+                // Intense emerald-green iris
+                const irisGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 52);
+                irisGrad.addColorStop(0, '#86efac');
+                irisGrad.addColorStop(0.35, '#22c55e');
+                irisGrad.addColorStop(0.75, '#14532d');
+                irisGrad.addColorStop(1, '#052e16');
+                ctx.beginPath();
+                ctx.arc(cx, cy, 51, 0, Math.PI * 2);
+                ctx.fillStyle = irisGrad;
+                ctx.fill();
+
+                // Radial iris fibers
+                for (let i = 0; i < 90; i++) {
+                    const a = (i / 90) * Math.PI * 2;
+                    ctx.strokeStyle = i % 2 === 0 ? 'rgba(134, 239, 172, 0.35)' : 'rgba(5, 30, 15, 0.45)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18);
+                    ctx.lineTo(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50);
+                    ctx.stroke();
+                }
+
+                // Deep pupil
+                ctx.beginPath();
+                ctx.arc(cx, cy, 19, 0, Math.PI * 2);
+                ctx.fillStyle = '#020503';
+                ctx.fill();
+
+                // Specular glint catchlight
+                ctx.beginPath();
+                ctx.arc(cx - 14, cy - 12, 7, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(220, 255, 230, 0.85)';
+                ctx.fill();
+
+                // Heavy top eyelid shadow
+                const shadowGrad = ctx.createLinearGradient(0, 0, 0, size * 0.55);
+                shadowGrad.addColorStop(0, 'rgba(2, 4, 3, 0.92)');
+                shadowGrad.addColorStop(0.55, 'rgba(2, 4, 3, 0.45)');
+                shadowGrad.addColorStop(1, 'rgba(2, 4, 3, 0)');
+                ctx.fillStyle = shadowGrad;
+                ctx.fillRect(0, 0, size, size * 0.55);
+
+                return new THREE.CanvasTexture(canvas);
+            }
+
+            // =========================================================================
+            // 2. SCENE, CAMERA & RENDERER SETUP
+            // =========================================================================
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color('#020503');
+            scene.fog = new THREE.FogExp2('#030905', 0.085);
+
+            const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0.15, 6.4);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // Procedural Textures & Materials
+            const steelTex = createBrushedSteelTextures();
+            const fabricTex = createHoodFabricTextures();
+            const glowTex = createGlowTexture('#b7ffd0', 'rgba(34, 197, 94, 0.55)');
+            const eyeTex = createRealisticEyeTexture();
+
+            const steelMaterial = new THREE.MeshStandardMaterial({
+                color: new THREE.Color('#7c8581'),
+                map: steelTex.map,
+                bumpMap: steelTex.bumpMap,
+                bumpScale: 0.068,
+                roughnessMap: steelTex.roughnessMap,
+                metalness: 0.94,
+                roughness: 0.42
+            });
+
+            const darkIronMaterial = new THREE.MeshStandardMaterial({
+                color: new THREE.Color('#232926'),
+                map: steelTex.map,
+                bumpMap: steelTex.bumpMap,
+                bumpScale: 0.05,
+                metalness: 0.88,
+                roughness: 0.48
+            });
+
+            const rivetMaterial = new THREE.MeshStandardMaterial({
+                color: new THREE.Color('#9ea8a4'),
+                metalness: 0.96,
+                roughness: 0.22
+            });
+
+            const hoodMaterial = new THREE.MeshStandardMaterial({
+                color: new THREE.Color('#0c2618'),
+                map: fabricTex.map,
+                bumpMap: fabricTex.bumpMap,
+                bumpScale: 0.09,
+                roughness: 0.92,
+                metalness: 0.08,
+                side: THREE.DoubleSide
+            });
+
+            // =========================================================================
+            // 3. LIGHTING RIG (Dynamic Rim & Chiaroscuro)
+            // =========================================================================
+            const ambientLight = new THREE.AmbientLight(0x0c1a12, 0.7);
+            scene.add(ambientLight);
+
+            const keyLight = new THREE.DirectionalLight(0xdff0e6, 2.2);
+            keyLight.position.set(-4.5, 2.5, 5.2);
+            scene.add(keyLight);
+
+            const emeraldRimLight = new THREE.DirectionalLight(0x22c55e, 3.0);
+            emeraldRimLight.position.set(5.5, 1.8, -1.8);
+            scene.add(emeraldRimLight);
+
+            const silverRimLight = new THREE.DirectionalLight(0x94a3b8, 1.8);
+            silverRimLight.position.set(-5.0, 3.0, -3.5);
+            scene.add(silverRimLight);
+
+            const mouseLight = new THREE.PointLight(0x4ade80, 1.4, 14);
+            mouseLight.position.set(0, 0, 3.6);
+            scene.add(mouseLight);
+
+            // =========================================================================
+            // 4. SCULPTED 3D MASK & HOOD GROUP
+            // =========================================================================
+            const doomGroup = new THREE.Group();
+            scene.add(doomGroup);
+
+            // Helper to add a slotted domed industrial rivet
+            function addRivet(parent, x, y, z, radius = 0.052) {
+                const rivetGroup = new THREE.Group();
+                const geo = new THREE.SphereGeometry(radius, 14, 10);
+                geo.scale(1, 1, 0.52);
+                const mesh = new THREE.Mesh(geo, rivetMaterial);
+                rivetGroup.add(mesh);
+
+                const slot = new THREE.Mesh(
+                    new THREE.BoxGeometry(radius * 1.65, radius * 0.22, radius * 0.35),
+                    new THREE.MeshBasicMaterial({ color: 0x0c100e })
+                );
+                slot.position.z = radius * 0.38;
+                slot.rotation.z = (x * 13 + y * 7) * 0.5;
+                rivetGroup.add(slot);
+
+                rivetGroup.position.set(x, y, z);
+                rivetGroup.lookAt(x * 2, y * 1.4, z + 3.5);
+                parent.add(rivetGroup);
+            }
+
+            // Inner Dark Head Core
+            const innerCoreGeo = new THREE.SphereGeometry(1.16, 28, 28);
+            innerCoreGeo.scale(0.86, 1.18, 0.88);
+            const innerCore = new THREE.Mesh(
+                innerCoreGeo,
+                new THREE.MeshBasicMaterial({ color: 0x020403 })
+            );
+            innerCore.position.set(0, -0.05, -0.22);
+            doomGroup.add(innerCore);
+
+            // Realistic Shadowed Human Eyes with Glowing Emerald-Green Irises
+            const eyeGroup = new THREE.Group();
+            const realisticEyeMat = new THREE.MeshBasicMaterial({ map: eyeTex });
+            const eyeGlowMat = new THREE.SpriteMaterial({
+                map: glowTex,
+                color: 0x22c55e,
+                transparent: true,
+                opacity: 0.38,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+
+            [-0.44, 0.44].forEach((ex) => {
+                const eyeSphere = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 16), realisticEyeMat);
+                eyeSphere.position.set(ex, 0.47, 0.72);
+                eyeSphere.scale.set(1.22, 0.76, 0.5);
+                eyeSphere.rotation.y = Math.PI * -0.5;
+                eyeGroup.add(eyeSphere);
+
+                const glowSprite = new THREE.Sprite(eyeGlowMat.clone());
+                glowSprite.position.set(ex, 0.47, 0.82);
+                glowSprite.scale.set(0.68, 0.38, 1);
+                eyeGroup.add(glowSprite);
+
+                const frameGeo = new THREE.TorusGeometry(0.24, 0.042, 8, 24);
+                frameGeo.scale(1.42, 0.68, 0.75);
+                const frame = new THREE.Mesh(frameGeo, darkIronMaterial);
+                frame.position.set(ex, 0.47, 0.86);
+                frame.rotation.z = ex > 0 ? -0.14 : 0.14;
+                eyeGroup.add(frame);
+            });
+            doomGroup.add(eyeGroup);
+
+            const eyeLight = new THREE.PointLight(0x4ade80, 1.3, 4.5);
+            eyeLight.position.set(0, 0.48, 1.35);
+            doomGroup.add(eyeLight);
+
+            // Sculptural Beveled Brow Plates
+            const browShape = new THREE.Shape();
+            browShape.moveTo(0.04, 0.52);
+            browShape.lineTo(0.92, 0.82);
+            browShape.lineTo(0.96, 1.24);
+            browShape.lineTo(0.12, 1.36);
+            browShape.lineTo(0.04, 0.52);
+
+            const browGeo = new THREE.ExtrudeGeometry(browShape, {
+                depth: 0.28,
+                bevelEnabled: true,
+                bevelThickness: 0.08,
+                bevelSize: 0.05,
+                bevelSegments: 3
+            });
+
+            const rightBrow = new THREE.Mesh(browGeo, steelMaterial);
+            rightBrow.position.set(0, 0.02, 0.78);
+            rightBrow.rotation.y = -0.22;
+            rightBrow.rotation.x = 0.08;
+            doomGroup.add(rightBrow);
+
+            const leftBrow = new THREE.Mesh(browGeo, steelMaterial);
+            leftBrow.scale.x = -1;
+            leftBrow.position.set(0, 0.02, 0.78);
+            leftBrow.rotation.y = 0.22;
+            leftBrow.rotation.x = 0.08;
+            doomGroup.add(leftBrow);
+
+            addRivet(doomGroup, 0.34, 0.86, 1.12, 0.052);
+            addRivet(doomGroup, 0.68, 1.04, 1.01, 0.046);
+            addRivet(doomGroup, -0.34, 0.86, 1.12, 0.052);
+            addRivet(doomGroup, -0.68, 1.04, 1.01, 0.046);
+
+            // Center Sculpted Nose Bridge & Plate
+            const noseGeo = new THREE.CylinderGeometry(0.14, 0.28, 1.35, 6);
+            noseGeo.scale(1.05, 1, 0.72);
+            const nose = new THREE.Mesh(noseGeo, steelMaterial);
+            nose.position.set(0, 0.16, 1.08);
+            nose.rotation.x = -0.14;
+            doomGroup.add(nose);
+
+            const ridgeGeo = new THREE.BoxGeometry(0.06, 1.32, 0.16);
+            const ridge = new THREE.Mesh(ridgeGeo, rivetMaterial);
+            ridge.position.set(0, 0.18, 1.24);
+            ridge.rotation.x = -0.14;
+            doomGroup.add(ridge);
+
+            // Sculpted Cheek & Under-Eye Armor Plates
+            const cheekShape = new THREE.Shape();
+            cheekShape.moveTo(0.16, 0.32);
+            cheekShape.lineTo(0.88, 0.38);
+            cheekShape.lineTo(1.06, 0.04);
+            cheekShape.lineTo(0.88, -0.78);
+            cheekShape.lineTo(0.32, -0.45);
+            cheekShape.lineTo(0.16, 0.32);
+
+            const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+                depth: 0.32,
+                bevelEnabled: true,
+                bevelThickness: 0.07,
+                bevelSize: 0.045,
+                bevelSegments: 3
+            });
+
+            const rightCheek = new THREE.Mesh(cheekGeo, steelMaterial);
+            rightCheek.position.set(0.02, -0.02, 0.68);
+            rightCheek.rotation.y = -0.26;
+            doomGroup.add(rightCheek);
+
+            const leftCheek = new THREE.Mesh(cheekGeo, steelMaterial);
+            leftCheek.scale.x = -1;
+            leftCheek.position.set(-0.02, -0.02, 0.68);
+            leftCheek.rotation.y = 0.26;
+            doomGroup.add(leftCheek);
+
+            addRivet(doomGroup, 0.42, 0.24, 1.07, 0.046);
+            addRivet(doomGroup, 0.72, 0.22, 0.96, 0.044);
+            addRivet(doomGroup, 0.84, -0.12, 0.88, 0.042);
+            addRivet(doomGroup, -0.42, 0.24, 1.07, 0.046);
+            addRivet(doomGroup, -0.72, 0.22, 0.96, 0.044);
+            addRivet(doomGroup, -0.84, -0.12, 0.88, 0.042);
+
+            // Armored Jaw & Narrow Recessed Mouth Slit
+            const jawGeo = new THREE.BoxGeometry(1.18, 0.72, 0.88);
+            const jaw = new THREE.Mesh(jawGeo, steelMaterial);
+            jaw.position.set(0, -0.78, 0.56);
+            doomGroup.add(jaw);
+
+            const mouthRecess = new THREE.Mesh(
+                new THREE.BoxGeometry(0.76, 0.095, 0.18),
+                new THREE.MeshBasicMaterial({ color: 0x020403 })
+            );
+            mouthRecess.position.set(0, -0.68, 0.96);
+            doomGroup.add(mouthRecess);
+
+            const lipTrimGeo = new THREE.BoxGeometry(0.84, 0.045, 0.16);
+            const upperLip = new THREE.Mesh(lipTrimGeo, darkIronMaterial);
+            upperLip.position.set(0, -0.615, 0.98);
+            doomGroup.add(upperLip);
+
+            const lowerLip = new THREE.Mesh(lipTrimGeo, darkIronMaterial);
+            lowerLip.position.set(0, -0.745, 0.98);
+            doomGroup.add(lowerLip);
+
+            // Chin Guard Plate
+            const chinPlate = new THREE.Mesh(
+                new THREE.BoxGeometry(0.76, 0.34, 0.24),
+                steelMaterial
+            );
+            chinPlate.position.set(0, -1.04, 0.96);
+            chinPlate.rotation.x = 0.22;
+            doomGroup.add(chinPlate);
+
+            // Forehead Crown Band
+            const crownGeo = new THREE.TorusGeometry(0.95, 0.16, 12, 24, Math.PI * 1.15);
+            const crown = new THREE.Mesh(crownGeo, darkIronMaterial);
+            crown.position.set(0, 1.05, 0.28);
+            crown.rotation.set(Math.PI * 0.44, 0, Math.PI * -0.07);
+            doomGroup.add(crown);
+
+            // Flowing Forest-Green Hood Silhouette
+            const hoodGeo = new THREE.TorusGeometry(1.56, 0.52, 24, 48, Math.PI * 1.48);
+            const posAttr = hoodGeo.attributes.position;
+            for (let i = 0; i < posAttr.count; i++) {
+                const x = posAttr.getX(i);
+                const y = posAttr.getY(i);
+                const z = posAttr.getZ(i);
+                const fold = Math.sin(x * 3.5 + y * 2.0) * 0.12 + Math.cos(y * 4.2) * 0.08;
+                const peak = Math.max(0, y - 0.6) * 0.26;
+                posAttr.setXYZ(i, x * 0.96 + fold * 0.35, y * 1.15 + peak, z * 1.45 - 0.28 + fold);
+            }
+            hoodGeo.computeVertexNormals();
+            const hoodMesh = new THREE.Mesh(hoodGeo, hoodMaterial);
+            hoodMesh.position.set(0, 0.05, -0.05);
+            hoodMesh.rotation.z = Math.PI * -0.24;
+            doomGroup.add(hoodMesh);
+
+            // Deep Cloak Shoulder Mantle
+            const mantleGeo = new THREE.CylinderGeometry(1.38, 3.1, 2.2, 32, 6, true, Math.PI * 0.65, Math.PI * 1.7);
+            const mantle = new THREE.Mesh(mantleGeo, hoodMaterial);
+            mantle.position.set(0, -2.05, -0.55);
+            doomGroup.add(mantle);
+
+            // =========================================================================
+            // 5. BACKGROUND ARCANE RINGS & FLOATING EMERALD EMBERS
+            // =========================================================================
+            const arcaneGroup = new THREE.Group();
+            arcaneGroup.position.set(0, 0.1, -3.8);
+            scene.add(arcaneGroup);
+
+            const ringMat1 = new THREE.MeshBasicMaterial({
+                color: 0x22c55e,
+                transparent: true,
+                opacity: 0.22,
+                blending: THREE.AdditiveBlending
+            });
+            const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.025, 10, 96), ringMat1);
+            arcaneGroup.add(ring1);
+
+            const ring2 = new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.015, 8, 6), ringMat1.clone());
+            ring2.material.opacity = 0.16;
+            arcaneGroup.add(ring2);
+
+            const ring3 = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.02, 8, 80, Math.PI * 1.35), ringMat1.clone());
+            ring3.material.opacity = 0.14;
+            arcaneGroup.add(ring3);
+
+            const aMat = new THREE.MeshBasicMaterial({
+                color: 0x4ade80,
+                transparent: true,
+                opacity: 0.09,
+                blending: THREE.AdditiveBlending
+            });
+            const aRing = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.12, 48), aMat);
+            arcaneGroup.add(aRing);
+
+            // Floating Emerald Embers
+            const particleCount = 340;
+            const particleGeo = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            const speeds = new Float32Array(particleCount);
+            const phases = new Float32Array(particleCount);
+
+            for (let i = 0; i < particleCount; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 14;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 9 - 0.5;
+                speeds[i] = 0.004 + Math.random() * 0.014;
+                phases[i] = Math.random() * Math.PI * 2;
+            }
+
+            particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const particleMat = new THREE.PointsMaterial({
+                map: glowTex,
+                color: 0x4ade80,
+                size: 0.14,
+                transparent: true,
+                opacity: 0.78,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const particles = new THREE.Points(particleGeo, particleMat);
+            scene.add(particles);
+
+            // =========================================================================
+            // 6. INTERACTION STATE
+            // =========================================================================
+            let mouseX = 0;
+            let mouseY = 0;
+            let targetRotX = 0;
+            let targetRotY = 0;
+            let isDragging = false;
+            let prevX = 0;
+            let prevY = 0;
+            let dragRotX = 0;
+            let dragRotY = 0;
+            let parallaxEnabled = true;
+            let currentMode = 'shadow';
+            let surgeIntensity = 0;
+
+            const modes = {
+                shadow: {
+                    bg: '#020503',
+                    fog: '#030905',
+                    keyColor: 0xdff0e6, keyInt: 2.2,
+                    rimColor: 0x22c55e, rimInt: 3.0,
+                    steelRimColor: 0x94a3b8, steelRimInt: 1.8,
+                    eyeInt: 1.5,
+                    ringOp: 0.20,
+                    exposure: 1.15
+                },
+                emerald: {
+                    bg: '#020d06',
+                    fog: '#041f0e',
+                    keyColor: 0x86efac, keyInt: 2.6,
+                    rimColor: 0x4ade80, rimInt: 5.5,
+                    steelRimColor: 0x10b981, steelRimInt: 3.2,
+                    eyeInt: 3.6,
+                    ringOp: 0.45,
+                    exposure: 1.35
+                },
+                steel: {
+                    bg: '#050809',
+                    fog: '#090e10',
+                    keyColor: 0xf1f5f9, keyInt: 3.8,
+                    rimColor: 0x94a3b8, rimInt: 2.8,
+                    steelRimColor: 0xe2e8f0, steelRimInt: 3.5,
+                    eyeInt: 1.1,
+                    ringOp: 0.14,
+                    exposure: 1.25
+                }
+            };
+
+            function applyLightingMode(modeKey) {
+                currentMode = modeKey;
+                const m = modes[modeKey];
+                scene.background.set(m.bg);
+                scene.fog.color.set(m.fog);
+                keyLight.color.setHex(m.keyColor);
+                keyLight.intensity = m.keyInt;
+                emeraldRimLight.color.setHex(m.rimColor);
+                emeraldRimLight.intensity = m.rimInt;
+                silverRimLight.color.setHex(m.steelRimColor);
+                silverRimLight.intensity = m.steelRimInt;
+                eyeLight.intensity = m.eyeInt;
+                ring1.material.opacity = m.ringOp;
+                renderer.toneMappingExposure = m.exposure;
+            }
+
+            function onPointerMove(clientX, clientY) {
+                mouseX = (clientX / window.innerWidth) * 2 - 1;
+                mouseY = -(clientY / window.innerHeight) * 2 + 1;
+
+                if (isDragging) {
+                    const dx = clientX - prevX;
+                    const dy = clientY - prevY;
+                    dragRotY += dx * 0.008;
+                    dragRotX += dy * 0.006;
+                    dragRotX = Math.max(-0.65, Math.min(0.65, dragRotX));
+                    dragRotY = Math.max(-1.25, Math.min(1.25, dragRotY));
+                    prevX = clientX;
+                    prevY = clientY;
+                }
+            }
+
+            window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+            container.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                prevX = e.clientX;
+                prevY = e.clientY;
+            });
+            window.addEventListener('mouseup', () => { isDragging = false; });
+
+            container.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    prevX = e.touches[0].clientX;
+                    prevY = e.touches[0].clientY;
+                }
+            }, { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1) {
+                    onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', () => { isDragging = false; });
+
+            document.querySelectorAll('[data-mode]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    applyLightingMode(btn.dataset.mode);
+                });
+            });
+
+            const orbitToggle = document.getElementById('orbit-toggle');
+            const orbitLabel = document.getElementById('orbit-label');
+            orbitToggle.addEventListener('click', () => {
+                parallaxEnabled = !parallaxEnabled;
+                orbitLabel.textContent = parallaxEnabled ? 'Parallax: ON' : 'Parallax: LOCKED';
+            });
+
+            const statusToggle = document.getElementById('status-toggle');
+            const statusText = document.getElementById('status-text');
+            let showAltStatus = false;
+            statusToggle.addEventListener('click', () => {
+                showAltStatus = !showAltStatus;
+                statusText.textContent = showAltStatus ? 'IN THE SECURITY SYSTEM' : 'SECURITY SYSTEM ACTIVE';
+            });
+
+            const surgeBtn = document.getElementById('surge-btn');
+            const surgeFlash = document.getElementById('surge-flash');
+            function triggerEnergySurge() {
+                surgeIntensity = 1.0;
+                surgeFlash.style.opacity = '0.85';
+                setTimeout(() => {
+                    surgeFlash.style.opacity = '0';
+                }, 180);
+            }
+            surgeBtn.addEventListener('click', triggerEnergySurge);
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // =========================================================================
+            // 7. ANIMATION LOOP
+            // =========================================================================
+            const clock = new THREE.Clock();
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const elapsed = clock.getElapsedTime();
+
+                if (surgeIntensity > 0.001) {
+                    surgeIntensity *= 0.92;
+                } else {
+                    surgeIntensity = 0;
+                }
+
+                const parallaxY = parallaxEnabled ? mouseX * 0.28 : 0;
+                const parallaxX = parallaxEnabled ? -mouseY * 0.16 : 0;
+                targetRotY = parallaxY + dragRotY + Math.sin(elapsed * 0.45) * 0.045;
+                targetRotX = parallaxX + dragRotX + Math.cos(elapsed * 0.35) * 0.025;
+
+                doomGroup.rotation.y += (targetRotY - doomGroup.rotation.y) * 0.06;
+                doomGroup.rotation.x += (targetRotX - doomGroup.rotation.x) * 0.06;
+                doomGroup.position.y = Math.sin(elapsed * 0.7) * 0.08;
+
+                camera.position.x += ((parallaxEnabled ? mouseX * 0.45 : 0) - camera.position.x) * 0.04;
+                camera.position.y += ((parallaxEnabled ? mouseY * 0.25 + 0.15 : 0.15) - camera.position.y) * 0.04;
+                camera.lookAt(0, 0.05, 0);
+
+                mouseLight.position.x += (mouseX * 4.2 - mouseLight.position.x) * 0.08;
+                mouseLight.position.y += (mouseY * 3.2 - mouseLight.position.y) * 0.08;
+
+                const baseEyeInt = modes[currentMode].eyeInt;
+                const pulse = Math.sin(elapsed * 2.4) * 0.2;
+                eyeLight.intensity = baseEyeInt + pulse + surgeIntensity * 6.5;
+                mouseLight.intensity = 1.4 + surgeIntensity * 4.5;
+                emeraldRimLight.intensity = modes[currentMode].rimInt + surgeIntensity * 4.0;
+
+                ring1.rotation.z = elapsed * 0.12;
+                ring2.rotation.z = -elapsed * 0.18;
+                ring3.rotation.z = elapsed * 0.08;
+                const ringScale = 1 + surgeIntensity * 0.16 + Math.sin(elapsed * 1.1) * 0.02;
+                arcaneGroup.scale.set(ringScale, ringScale, 1);
+
+                const posArr = particles.geometry.attributes.position.array;
+                for (let i = 0; i < particleCount; i++) {
+                    const idx = i * 3;
+                    posArr[idx + 1] += speeds[i] * (1 + surgeIntensity * 3.5);
+                    posArr[idx] += Math.sin(elapsed + phases[i]) * 0.004;
+                    if (posArr[idx + 1] > 5.2) {
+                        posArr[idx + 1] = -5.2;
+                        posArr[idx] = (Math.random() - 0.5) * 14;
+                    }
+                }
+                particles.geometry.attributes.position.needsUpdate = true;
+
+                renderer.render(scene, camera);
+            }
+
+            window.addEventListener('load', () => {
+                animate();
+            });
+            if (document.readyState === 'complete') {
+                animate();
+            }
+        })();
+    </script>
+</body>
+</html>
