@@ -1,19 +1,14 @@
 package com.example.intruderalert
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.CornerPathEffect
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -26,6 +21,10 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -33,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -40,10 +40,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
@@ -55,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     private val cAccent = Color.parseColor("#1E8E5A")
     private val cGold = Color.parseColor("#D4AF37")
 
+    private lateinit var screen: FrameLayout
     private lateinit var banner: TextView
     private lateinit var permStatus: TextView
     private lateinit var permBtn: Button
@@ -63,6 +60,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var photos: LinearLayout
     private lateinit var soundName: TextView
 
+    private var homeView: FrameLayout? = null
+    private var homeWeb: WebView? = null
     private var tts: TextToSpeech? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
@@ -133,6 +132,7 @@ class MainActivity : AppCompatActivity() {
             ).apply { topMargin = dp(20) }
         }
         root.addView(banner)
+        root.addView(button("Open 3D home", Color.parseColor("#2B3A32")) { showHome() })
 
         // Setup card
         val setup = card()
@@ -189,67 +189,97 @@ class MainActivity : AppCompatActivity() {
         gallery.addView(photos)
         root.addView(gallery)
 
-        val screen = FrameLayout(this)
+        screen = FrameLayout(this)
         screen.addView(ScrollView(this).apply {
             setBackgroundColor(cBg)
             isFillViewport = true
             addView(root)
         })
-        if (savedInstanceState == null) screen.addView(buildWelcome())
         setContentView(screen)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (homeView != null) closeHome() else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
+        if (savedInstanceState == null) showHome()
     }
 
-    // ---------- 3D welcome screen ----------
-    private fun buildWelcome(): FrameLayout {
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(cBg)
-            isClickable = true
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(48), dp(24), dp(48))
-        }
-        col.addView(ShieldView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        })
-        val hello = text("Hello, Master!", 34f, cGold, true).apply { gravity = Gravity.CENTER; alpha = 0f }
-        val sub = text("Welcome to the security system", 17f, cMuted).apply {
-            gravity = Gravity.CENTER; alpha = 0f; setPadding(0, dp(8), 0, 0)
-        }
-        val hint = text("Tap to continue", 12f, cMuted).apply {
-            gravity = Gravity.CENTER; alpha = 0f; setPadding(0, dp(32), 0, 0)
-        }
-        col.addView(hello); col.addView(sub); col.addView(hint)
-        overlay.addView(col)
+    // ---------- 3D home page (assets/welcome.html shown in a WebView) ----------
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showHome() {
+        if (homeView != null) return
 
-        hello.animate().alpha(1f).setStartDelay(1200).setDuration(700).start()
-        sub.animate().alpha(1f).setStartDelay(1900).setDuration(700).start()
-        hint.animate().alpha(1f).setStartDelay(3000).setDuration(700).start()
-
-        var closed = false
-        val close = Runnable {
-            if (!closed) {
-                closed = true
-                tts?.stop()
-                overlay.animate().alpha(0f).setDuration(500).withEndAction {
-                    (overlay.parent as? ViewGroup)?.removeView(overlay)
-                }.start()
+        val web = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#020503"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            webViewClient = object : WebViewClient() {
+                override fun onReceivedError(
+                    view: WebView?, request: WebResourceRequest?, error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        uiHandler.post {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "3D home page could not load (is assets/welcome.html added?)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            closeHome()
+                        }
+                    }
+                }
             }
+            loadUrl("file:///android_asset/welcome.html")
         }
-        overlay.setOnClickListener { close.run() }
-        uiHandler.postDelayed(close, 6000)
+
+        val enter = Button(this).apply {
+            text = "Control panel  \u203A"
+            isAllCaps = false; textSize = 13f
+            setTextColor(cGold)
+            background = bg(Color.parseColor("#CC101A14"), 20).apply { setStroke(dp(1), cGold) }
+            setPadding(dp(16), 0, dp(16), 0)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40), Gravity.TOP or Gravity.END
+            ).apply { topMargin = dp(68); marginEnd = dp(16) }
+            setOnClickListener { closeHome() }
+        }
+
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#020503"))
+            isClickable = true
+            addView(web, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(enter)
+        }
+        homeWeb = web
+        homeView = overlay
+        screen.addView(overlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS && !closed) {
+            if (status == TextToSpeech.SUCCESS && homeView != null) {
                 tts?.language = Locale.US
                 tts?.speak("Hello Master! Welcome to the security system.", TextToSpeech.QUEUE_FLUSH, null, "greet")
             }
         }
-        return overlay
+    }
+
+    private fun closeHome() {
+        val v = homeView ?: return
+        val w = homeWeb
+        homeView = null
+        homeWeb = null
+        tts?.stop()
+        v.animate().alpha(0f).setDuration(400).withEndAction {
+            (v.parent as? ViewGroup)?.removeView(v)
+            w?.destroy()
+        }.start()
     }
 
     // ---------- custom alarm sound ----------
@@ -280,11 +310,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        homeWeb?.onResume()
         refresh()
+    }
+
+    override fun onPause() {
+        homeWeb?.onPause()
+        super.onPause()
     }
 
     override fun onDestroy() {
         uiHandler.removeCallbacksAndMessages(null)
+        homeWeb?.destroy(); homeWeb = null
         tts?.stop(); tts?.shutdown(); tts = null
         super.onDestroy()
     }
@@ -364,154 +401,5 @@ class MainActivity : AppCompatActivity() {
             getExternalFilesDir("intruders")?.listFiles()?.forEach { it.delete() }
             refresh()
         })
-    }
-}
-
-/**
- * A spinning 3D shield with a lock, drawn with simple 3D maths (no libraries).
- * The shield is a stack of layers, so it has real thickness when it turns.
- */
-class ShieldView(context: Context) : View(context) {
-
-    private val startTime = System.currentTimeMillis()
-    private val layers = 18
-    private val depth = 0.30f
-
-    private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND
-    }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val smokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(26, 34, 197, 94) }
-    private val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4AF37") }
-    private val lockStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.parseColor("#D4AF37")
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-    }
-    private val keyhole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B3D24") }
-    private val path = Path()
-    private val pt = FloatArray(3)
-    private var ry = 0.0
-    private var rx = 0.0
-    private var unit = 1f
-
-    private val outline = floatArrayOf(
-        0f, -1f, 0.85f, -0.75f, 0.85f, 0.05f, 0.6f, 0.55f,
-        0f, 1f, -0.6f, 0.55f, -0.85f, 0.05f, -0.85f, -0.75f
-    )
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        unit = min(w, h) * 0.34f
-        facePaint.pathEffect = CornerPathEffect(unit * 0.05f)
-        edgePaint.pathEffect = CornerPathEffect(unit * 0.05f)
-        edgePaint.strokeWidth = unit * 0.045f
-        lockStroke.strokeWidth = unit * 0.07f
-        glowPaint.shader = RadialGradient(
-            w / 2f, h / 2f, unit * 1.8f, 0x6622C55E, 0x00000000, Shader.TileMode.CLAMP
-        )
-    }
-
-    /** Rotates a point and puts it on screen. pt = (screenX, screenY, depth); bigger depth = farther. */
-    private fun project(x: Float, y: Float, z: Float) {
-        val px = x * unit; val py = y * unit; val pz = z * unit
-        val cy = cos(ry).toFloat(); val sy = sin(ry).toFloat()
-        val x1 = px * cy + pz * sy
-        val z1 = -px * sy + pz * cy
-        val cx = cos(rx).toFloat(); val sx = sin(rx).toFloat()
-        val y2 = py * cx - z1 * sx
-        val z2 = py * sx + z1 * cx
-        val f = unit * 5f
-        val s = f / (f + z2)
-        pt[0] = width / 2f + x1 * s
-        pt[1] = height / 2f + y2 * s
-        pt[2] = z2
-    }
-
-    private fun layerZ(i: Int) = -depth / 2f + depth * i / (layers - 1f) // 0 = front face
-
-    private fun layerDepth(i: Int): Float { project(0f, 0f, layerZ(i)); return pt[2] }
-
-    private fun mix(a: Int, b: Int, t: Float): Int {
-        val r = Color.red(a) + ((Color.red(b) - Color.red(a)) * t).toInt()
-        val g = Color.green(a) + ((Color.green(b) - Color.green(a)) * t).toInt()
-        val bl = Color.blue(a) + ((Color.blue(b) - Color.blue(a)) * t).toInt()
-        return Color.rgb(r, g, bl)
-    }
-
-    private fun poly(c: Canvas, pts: FloatArray, z: Float, paint: Paint, close: Boolean) {
-        path.reset()
-        var k = 0
-        while (k < pts.size) {
-            project(pts[k], pts[k + 1], z)
-            if (k == 0) path.moveTo(pt[0], pt[1]) else path.lineTo(pt[0], pt[1])
-            k += 2
-        }
-        if (close) path.close()
-        c.drawPath(path, paint)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val t = (System.currentTimeMillis() - startTime) / 1000.0
-        val intro = 2.2
-        ry = if (t < intro) {
-            val p = t / intro
-            val e = 1 - (1 - p) * (1 - p) * (1 - p)
-            -2 * PI * (1 - e)                       // spins in, then settles facing you
-        } else 0.6 * sin((t - intro) * 1.3)         // then gently sways
-        rx = 0.16 * sin(t * 0.8)
-
-        canvas.drawCircle(width / 2f, height / 2f, unit * 1.8f, glowPaint)
-
-        // drifting green smoke behind the shield
-        for (n in 0 until 7) {
-            val cx = width / 2f + (sin(t * 0.4 + n * 1.7) * unit * 1.2).toFloat()
-            val cy = height / 2f + (cos(t * 0.3 + n * 2.1) * unit * 0.9).toFloat()
-            val r = unit * (0.7f + 0.2f * sin(t * 0.7 + n).toFloat())
-            canvas.drawCircle(cx, cy, r, smokePaint)
-        }
-
-        val order = (0 until layers).sortedByDescending { layerDepth(it) } // far to near
-        val bright = Color.parseColor("#3DDC84")
-        val dark = Color.parseColor("#0B3D24")
-
-        for (i in order) {
-            path.reset()
-            var k = 0
-            while (k < outline.size) {
-                project(outline[k], outline[k + 1], layerZ(i))
-                if (k == 0) path.moveTo(pt[0], pt[1]) else path.lineTo(pt[0], pt[1])
-                k += 2
-            }
-            path.close()
-            val f = i / (layers - 1f)
-            val col = mix(bright, dark, min(1f, min(f, 1f - f) * 2f * 3f))
-            facePaint.color = col; edgePaint.color = col
-            canvas.drawPath(path, facePaint)
-            canvas.drawPath(path, edgePaint)
-        }
-
-        // Lock on whichever face is nearest to you
-        val nearest = order.last()
-        val z = layerZ(nearest) + if (nearest == 0) -0.01f else 0.01f
-        poly(canvas, floatArrayOf(-0.28f, -0.02f, 0.28f, -0.02f, 0.28f, 0.46f, -0.28f, 0.46f), z, whiteFill, true)
-
-        val arc = FloatArray(30)
-        for (n in 0 until 15) {
-            val a = PI * n / 14.0
-            arc[n * 2] = (0.18 * cos(a)).toFloat()
-            arc[n * 2 + 1] = (-0.02 - 0.20 * sin(a)).toFloat()
-        }
-        poly(canvas, arc, z, lockStroke, false)
-
-        val hole = FloatArray(24)
-        for (n in 0 until 12) {
-            val a = 2 * PI * n / 12.0
-            hole[n * 2] = (0.06 * cos(a)).toFloat()
-            hole[n * 2 + 1] = (0.20 + 0.06 * sin(a)).toFloat()
-        }
-        poly(canvas, hole, z, keyhole, true)
-
-        postInvalidateOnAnimation()
     }
 }
